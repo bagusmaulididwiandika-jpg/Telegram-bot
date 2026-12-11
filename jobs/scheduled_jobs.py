@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
@@ -11,6 +12,7 @@ from bot.logger import logger
 from bot.scheduler import scheduler_manager
 from bot.utils import escape_html
 from database.models import ChannelSchedule
+from services.github_service import github_service
 from services.scraper_service import scraper_service
 
 
@@ -129,6 +131,44 @@ async def poll_monitored_sites_job() -> None:
             logger.debug("Site monitor poll error for %s: %s", site.url, exc)
 
 
+async def poll_github_trending_job(force: bool = False) -> int:
+    """Send daily GitHub trending repositories to subscribed users."""
+    if bot is None:
+        return 0
+    enabled = await db.settings.get_bool("feature_github_trending", default=True)
+    if not enabled and not force:
+        return 0
+
+    subs = await db.github.list_active()
+    if not subs:
+        return 0
+
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    cache: dict[str, str] = {}
+    sent_count = 0
+
+    for sub in subs:
+        if not force and sub.last_sent_date == today_str:
+            continue
+        lang = (sub.language or "").strip().lower()
+        try:
+            if lang not in cache:
+                repos, err = await github_service.fetch_daily_trending(language=lang, limit=8)
+                if err or not repos:
+                    continue
+                cache[lang] = github_service.format_digest(repos, language=lang)
+            await bot.send_message(
+                chat_id=sub.chat_id,
+                text=cache[lang],
+                disable_web_page_preview=True,
+            )
+            await db.github.mark_sent_today(sub.id, today_str)
+            sent_count += 1
+        except Exception as exc:
+            logger.debug("GitHub trending send error for chat %s: %s", sub.chat_id, exc)
+    return sent_count
+
+
 async def register_recurring_system_jobs() -> None:
     pending_posts = await db.channels.list_pending()
     for post in pending_posts:
@@ -146,4 +186,10 @@ async def register_recurring_system_jobs() -> None:
         id="system_site_monitor_poller",
         replace_existing=True,
     )
-    logger.info("Registered recurring RSS, monitor, and channel jobs.")
+    scheduler_manager.scheduler.add_job(
+        poll_github_trending_job,
+        trigger=CronTrigger(hour=8, minute=0, timezone="Asia/Jakarta"),
+        id="system_github_daily_trending",
+        replace_existing=True,
+    )
+    logger.info("Registered recurring RSS, monitor, GitHub daily trending, and channel jobs.")

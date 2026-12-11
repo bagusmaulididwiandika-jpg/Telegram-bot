@@ -8,6 +8,7 @@ from database.repositories import (
     AIRepository,
     ChannelRepository,
     GameRepository,
+    GitHubRepository,
     GroupRepository,
     MonitorRepository,
     NoteRepository,
@@ -50,6 +51,7 @@ class DatabaseManager:
         self.channels = ChannelRepository(self.session_factory)
         self.settings = SettingsRepository(self.session_factory)
         self.games = GameRepository(self.session_factory)
+        self.github = GitHubRepository(self.session_factory)
         self.stats = StatsRepository(self.session_factory)
 
     async def initialize(self) -> None:

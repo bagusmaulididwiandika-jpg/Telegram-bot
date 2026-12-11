@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 
+import uvicorn
 from aiogram.types import BotCommand, ErrorEvent
 
 from bot.database import db
@@ -32,6 +34,7 @@ async def set_default_commands() -> None:
         BotCommand(command="scrape", description="Inspeksi metadata situs"),
         BotCommand(command="tools", description="QR, kalkulator, translate, konverter"),
         BotCommand(command="games", description="Main mini games"),
+        BotCommand(command="github", description="Notifikasi GitHub trending harian"),
         BotCommand(command="profile", description="Profil & pengaturan"),
         BotCommand(command="cancel", description="Batalkan aksi saat ini"),
     ]
@@ -82,7 +85,35 @@ async def main() -> None:
     dp.shutdown.register(on_shutdown)
 
     logger.info("Starting long polling...")
-    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    web_task: asyncio.Task[None] | None = None
+    web_server: uvicorn.Server | None = None
+
+    if settings.web_dashboard_enabled:
+        from web.app import create_web_app
+
+        uv_config = uvicorn.Config(
+            create_web_app(),
+            host=settings.web_dashboard_host,
+            port=settings.web_dashboard_port,
+            log_level=settings.log_level.lower(),
+            loop="asyncio",
+        )
+        web_server = uvicorn.Server(uv_config)
+        web_task = asyncio.create_task(web_server.serve())
+        logger.info(
+            "Web Dashboard listening on http://%s:%s (SQLAdmin at /admin)",
+            settings.web_dashboard_host,
+            settings.web_dashboard_port,
+        )
+
+    try:
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    finally:
+        if web_server is not None:
+            web_server.should_exit = True
+        if web_task is not None:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await web_task
 
 
 if __name__ == "__main__":

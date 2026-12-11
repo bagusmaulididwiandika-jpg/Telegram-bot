@@ -80,6 +80,7 @@ class AdminStates(StatesGroup):
     waiting_for_ban_id = State()
     waiting_for_unban_id = State()
     waiting_for_restore_db = State()
+    waiting_for_booru_tags = State()
 
 
 class ProfileStates(StatesGroup):

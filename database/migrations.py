@@ -26,6 +26,8 @@ DEFAULT_FEATURE_FLAGS: dict[str, str] = {
     "feature_shortener": "true",
     "feature_file_converter": "true",
     "feature_text_tools": "true",
+    "feature_github_trending": "true",
+    "feature_inline": "true",
 }
 
 

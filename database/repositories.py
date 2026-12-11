@@ -12,6 +12,7 @@ from database.models import (
     ChannelSchedule,
     DownloadLog,
     GameScore,
+    GitHubSubscription,
     GroupConfig,
     GroupWarning,
     MonitoredSite,
@@ -731,6 +732,11 @@ class StatsRepository:
                     select(func.count(MonitoredSite.id)).where(MonitoredSite.is_active.is_(True))
                 )
             ).scalar_one()
+            active_github_subs = (
+                await session.execute(
+                    select(func.count(GitHubSubscription.id)).where(GitHubSubscription.is_active.is_(True))
+                )
+            ).scalar_one()
             return {
                 "total_users": int(total_users or 0),
                 "banned_users": int(banned_users or 0),
@@ -741,4 +747,72 @@ class StatsRepository:
                 "total_notes": int(total_notes or 0),
                 "active_rss": int(active_rss or 0),
                 "active_monitors": int(active_monitors or 0),
+                "active_github_subs": int(active_github_subs or 0),
             }
+
+
+class GitHubRepository:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self.session_factory = session_factory
+
+    async def get_by_user(self, user_id: int) -> GitHubSubscription | None:
+        async with self.session_factory() as session:
+            row = await session.execute(
+                select(GitHubSubscription).where(GitHubSubscription.user_id == user_id)
+            )
+            return row.scalar_one_or_none()
+
+    async def set_subscription(
+        self,
+        user_id: int,
+        chat_id: int,
+        is_active: bool,
+        language: str | None = None,
+    ) -> GitHubSubscription:
+        async with self.session_factory() as session:
+            row = await session.execute(
+                select(GitHubSubscription).where(GitHubSubscription.user_id == user_id)
+            )
+            sub = row.scalar_one_or_none()
+            if sub is None:
+                sub = GitHubSubscription(
+                    user_id=user_id,
+                    chat_id=chat_id,
+                    is_active=is_active,
+                    language=(language or "").strip().lower(),
+                )
+                session.add(sub)
+            else:
+                sub.chat_id = chat_id
+                sub.is_active = is_active
+                if language is not None:
+                    sub.language = language.strip().lower()
+            await session.commit()
+            await session.refresh(sub)
+            return sub
+
+    async def toggle(self, user_id: int, chat_id: int) -> GitHubSubscription:
+        existing = await self.get_by_user(user_id)
+        next_state = True if existing is None else not existing.is_active
+        return await self.set_subscription(user_id, chat_id, next_state)
+
+    async def set_language(self, user_id: int, chat_id: int, language: str) -> GitHubSubscription:
+        existing = await self.get_by_user(user_id)
+        active = True if existing is None else existing.is_active
+        return await self.set_subscription(user_id, chat_id, active, language=language)
+
+    async def list_active(self) -> list[GitHubSubscription]:
+        async with self.session_factory() as session:
+            rows = await session.execute(
+                select(GitHubSubscription).where(GitHubSubscription.is_active.is_(True))
+            )
+            return list(rows.scalars().all())
+
+    async def mark_sent_today(self, sub_id: int, date_str: str) -> None:
+        async with self.session_factory() as session:
+            await session.execute(
+                update(GitHubSubscription)
+                .where(GitHubSubscription.id == sub_id)
+                .values(last_sent_date=date_str)
+            )
+            await session.commit()

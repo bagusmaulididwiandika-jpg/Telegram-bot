@@ -58,6 +58,14 @@ class Settings(BaseSettings):
     maintenance_mode: bool = Field(default=False, alias="MAINTENANCE_MODE")
     allow_registration: bool = Field(default=True, alias="ALLOW_REGISTRATION")
 
+    # Web Dashboard (FastAPI + SQLAdmin)
+    web_dashboard_enabled: bool = Field(default=True, alias="WEB_DASHBOARD_ENABLED")
+    web_dashboard_host: str = Field(default="0.0.0.0", alias="WEB_DASHBOARD_HOST")
+    web_dashboard_port: int = Field(default=8080, alias="WEB_DASHBOARD_PORT")
+    web_admin_username: str = Field(default="admin", alias="WEB_ADMIN_USERNAME")
+    web_admin_password: str = Field(default="superbot-admin", alias="WEB_ADMIN_PASSWORD")
+    web_secret_key: str = Field(default="superbot-change-me-secret-key", alias="WEB_SECRET_KEY")
+
     # Filesystem directories
     base_dir: Path = BASE_DIR
     data_dir: Path = BASE_DIR / "data"

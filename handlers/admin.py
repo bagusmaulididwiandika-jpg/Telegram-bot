@@ -10,6 +10,7 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+from aiogram.utils.media_group import MediaGroupBuilder
 
 from bot.database import db
 from bot.filters import AdminFilter
@@ -19,6 +20,7 @@ from bot.logger import logger, read_recent_errors
 from bot.states import AdminStates
 from bot.utils import escape_html, extract_command_args, format_bytes, format_duration, safe_edit_or_send
 from config import settings
+from services.booru_service import BOORU_SITES, MAX_BOORU_COUNT, booru_service
 from services.storage_service import storage_service
 
 router = Router(name="admin")
@@ -367,5 +369,137 @@ async def state_admin_restore_file(message: Message, state: FSMContext) -> None:
     except Exception as exc:
         logger.error("Restore failed: %s", exc)
         await message.answer(f"Restore failed: {escape_html(exc)}")
+    finally:
+        storage_service.remove_dir_safe(job_dir)
+
+
+@router.callback_query(F.data == "admin:booru")
+async def cb_admin_booru_menu(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    builder = InlineKeyboardBuilder()
+    for site_key, label in BOORU_SITES.items():
+        builder.button(text=f"🖼 {label}", callback_data=f"admin:booru_site:{site_key}")
+    builder.button(text="⬅️ Kembali ke Admin", callback_data="admin:home")
+    builder.adjust(2, 2, 1)
+    if callback.message:
+        await safe_edit_or_send(
+            callback.message,
+            "<b>🖼 Booru Downloader (Fitur Exclusif Admin)</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Pilih sumber situs booru untuk mengunduh gambar (maksimal 10 gambar sekaligus):",
+            reply_markup=builder.as_markup(),
+        )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("admin:booru_site:"))
+async def cb_admin_booru_site(callback: CallbackQuery) -> None:
+    site = (callback.data or "").split("admin:booru_site:", 1)[-1]
+    if site not in BOORU_SITES:
+        await callback.answer("Situs tidak valid.", show_alert=True)
+        return
+    builder = InlineKeyboardBuilder()
+    for cnt in (1, 2, 3, 5, 8, 10):
+        builder.button(text=f"{cnt} Gambar", callback_data=f"admin:booru_count:{site}:{cnt}")
+    builder.button(text="⬅️ Pilih Situs Lain", callback_data="admin:booru")
+    builder.adjust(3, 3, 1)
+    if callback.message:
+        await safe_edit_or_send(
+            callback.message,
+            f"<b>🖼 Booru Downloader — {escape_html(BOORU_SITES[site])}</b>\n\n"
+            f"Pilih jumlah gambar yang ingin diunduh sekaligus (mentok {MAX_BOORU_COUNT}):",
+            reply_markup=builder.as_markup(),
+        )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("admin:booru_count:"))
+async def cb_admin_booru_count(callback: CallbackQuery, state: FSMContext) -> None:
+    parts = (callback.data or "").split(":")
+    if len(parts) < 4:
+        await callback.answer("Pilihan tidak valid.", show_alert=True)
+        return
+    site = parts[2]
+    count = booru_service.clamp_count(int(parts[3]))
+    if site not in BOORU_SITES:
+        await callback.answer("Situs tidak valid.", show_alert=True)
+        return
+
+    await state.set_state(AdminStates.waiting_for_booru_tags)
+    await state.update_data(booru_site=site, booru_count=count)
+    if callback.message:
+        await safe_edit_or_send(
+            callback.message,
+            f"<b>🖼 {escape_html(BOORU_SITES[site])} — {count} Gambar</b>\n\n"
+            "Kirim <b>tag pencarian</b> (contoh: <code>1girl solo</code>, <code>landscape</code>, "
+            "atau ketik <code>latest</code> untuk postingan terbaru).\n"
+            "Ketik /cancel untuk membatalkan.",
+            reply_markup=back_to_menu_keyboard("admin:booru"),
+        )
+    await callback.answer()
+
+
+@router.message(AdminStates.waiting_for_booru_tags)
+async def state_admin_booru_tags(message: Message, state: FSMContext) -> None:
+    tags = (message.text or "").strip()
+    if not tags:
+        await message.answer("Kirim teks tag pencarian atau ketik <code>latest</code> (atau /cancel).")
+        return
+
+    data = await state.get_data()
+    site = str(data.get("booru_site") or "safebooru")
+    count = booru_service.clamp_count(int(data.get("booru_count") or 5))
+    await state.clear()
+
+    status_msg = await message.answer(
+        f"⏳ Mengambil <b>{count}</b> gambar dari <b>{escape_html(BOORU_SITES.get(site, site))}</b> "
+        f"(tag: <code>{escape_html(tags)}</code>)..."
+    )
+
+    posts, err = await booru_service.fetch_posts(site=site, tags=tags, count=count)
+    if err or not posts:
+        await status_msg.edit_text(f"⚠️ Gagal mengambil gambar: {escape_html(err or 'Tidak ada hasil')}")
+        return
+
+    job_dir = storage_service.create_job_dir("booru")
+    try:
+        downloaded = await booru_service.download_posts(posts, job_dir)
+        if not downloaded:
+            await status_msg.edit_text("⚠️ Gambar ditemukan tetapi gagal diunduh dari server sumber.")
+            return
+
+        if len(downloaded) == 1:
+            post, path = downloaded[0]
+            caption = (
+                f"🖼 <b>{escape_html(BOORU_SITES.get(post.site, post.site))}</b> #{post.post_id}\n"
+                f"🏷 <code>{escape_html(post.tags[:120])}</code>\n"
+                f"🔗 <a href=\"{escape_html(post.source_page)}\">Sumber</a>"
+            )
+            await message.answer_photo(FSInputFile(path), caption=caption)
+        else:
+            media_builder = MediaGroupBuilder(
+                caption=(
+                    f"🖼 <b>{escape_html(BOORU_SITES.get(site, site))}</b> "
+                    f"({len(downloaded)}/{count} gambar) • Tag: <code>{escape_html(tags)}</code>"
+                )
+            )
+            for _, path in downloaded:
+                media_builder.add_photo(media=FSInputFile(path))
+            try:
+                await message.answer_media_group(media=media_builder.build())
+            except Exception:
+                for post, path in downloaded:
+                    try:
+                        await message.answer_photo(
+                            FSInputFile(path),
+                            caption=f"🖼 {BOORU_SITES.get(post.site, post.site)} #{post.post_id}",
+                        )
+                    except Exception:
+                        continue
+
+        await status_msg.delete()
+    except Exception as exc:
+        logger.error("Booru send failed: %s", exc)
+        await status_msg.edit_text(f"⚠️ Terjadi kesalahan saat mengirim gambar: {escape_html(exc)}")
     finally:
         storage_service.remove_dir_safe(job_dir)

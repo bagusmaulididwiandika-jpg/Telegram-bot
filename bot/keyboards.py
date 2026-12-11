@@ -38,8 +38,9 @@ def tools_menu_keyboard() -> InlineKeyboardMarkup:
     builder.button(text="✍️ Text Tools", callback_data="tool:text")
     builder.button(text="📡 RSS Feeds", callback_data="tool:rss")
     builder.button(text="👁 Monitor Situs", callback_data="tool:monitor")
+    builder.button(text="🐙 GitHub Trending", callback_data="tool:github")
     builder.button(text="⬅️ Kembali ke Menu", callback_data="menu:home")
-    builder.adjust(2, 2, 2, 2, 1)
+    builder.adjust(2, 2, 2, 2, 1, 1)
     return builder.as_markup()
 
 
@@ -68,8 +69,9 @@ def admin_home_keyboard(maintenance_on: bool) -> InlineKeyboardMarkup:
     builder.button(text="📜 Log Error", callback_data="admin:logs")
     builder.button(text="💾 Backup DB", callback_data="admin:backup")
     builder.button(text="♻️ Restore DB", callback_data="admin:restore")
+    builder.button(text="🖼 Booru Downloader (Exclusif)", callback_data="admin:booru")
     builder.button(text="🏠 Menu Utama", callback_data="menu:home")
-    builder.adjust(2, 2, 2, 2, 2)
+    builder.adjust(2, 2, 2, 2, 1, 1)
     return builder.as_markup()
 
 

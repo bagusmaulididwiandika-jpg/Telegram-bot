@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SuperBot Web Control Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #131722;
+      --card-2: #0f131d;
+      --border: #232a3b;
+      --text: #e6ebf5;
+      --muted: #8b95a7;
+      --accent: #7c5cff;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+    }
+    .brand { font-weight: 700; font-size: 1.1rem; }
+    .nav-actions { display: flex; gap: 10px; align-items: center; }
+    .btn {
+      display: inline-block;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .btn-success { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.4); color: #86efac; }
+    main { max-width: 1220px; margin: 24px auto; padding: 0 20px; }
+    .grid-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .stat-label { color: var(--muted); font-size: 0.8rem; margin-bottom: 6px; }
+    .stat-value { font-size: 1.45rem; font-weight: 700; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .panel h2 { margin: 0 0 12px; font-size: 1rem; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    .feat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
+    .feat-btn {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.8rem;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge-on { color: var(--green); font-weight: 700; }
+    .badge-off { color: var(--red); font-weight: 700; }
+    textarea, input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-family: inherit;
+      margin-bottom: 10px;
+    }
+    pre {
+      background: #080a0e;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      max-height: 260px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+    }
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #1e293b;
+      border: 1px solid var(--accent);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      display: none;
+      font-size: 0.85rem;
+      z-index: 999;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">SuperBot Web Control</div>
+    <div class="nav-actions">
+      <a class="btn btn-primary" href="/admin">SQLAdmin DB Panel</a>
+      <a class="btn" href="/logout">Logout</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="grid-stats">
+      <div class="stat-card"><div class="stat-label">Total Users</div><div class="stat-value" id="s-users">{{ stats.total_users }}</div></div>
+      <div class="stat-card"><div class="stat-label">Active (24h)</div><div class="stat-value" id="s-active">{{ stats.active_24h }}</div></div>
+      <div class="stat-card"><div class="stat-label">Banned Users</div><div class="stat-value" id="s-banned">{{ stats.banned_users }}</div></div>
+      <div class="stat-card"><div class="stat-label">Total Commands</div><div class="stat-value" id="s-cmds">{{ stats.total_commands }}</div></div>
+      <div class="stat-card"><div class="stat-label">Total Downloads</div><div class="stat-value" id="s-dls">{{ stats.total_downloads }}</div></div>
+      <div class="stat-card"><div class="stat-label">GitHub Subs</div><div class="stat-value" id="s-gh">{{ stats.active_github_subs }}</div></div>
+      <div class="stat-card"><div class="stat-label">Uptime</div><div class="stat-value" style="font-size:1.1rem" id="s-uptime">{{ uptime }}</div></div>
+    </section>
+
+    <section class="grid-2">
+      <div class="panel">
+        <h2>Bot Controls &amp; Health</h2>
+        <div class="row">
+          <button id="maint-btn" class="btn {{ 'btn-danger' if maintenance else 'btn-success' }}" onclick="toggleMaintenance()">
+            Maintenance: {{ 'ON' if maintenance else 'OFF' }}
+          </button>
+          <button class="btn btn-primary" onclick="sendGithubTrending()">Kirim GitHub Trending Sekarang</button>
+        </div>
+        <div style="font-size:0.88rem;color:var(--muted);line-height:1.6;">
+          <div>CPU: <b style="color:var(--text)">{{ health.cpu }}%</b> | RAM: <b style="color:var(--text)">{{ health.ram }}%</b> | Disk Free: <b style="color:var(--text)">{{ health.disk_free }}</b></div>
+          <div>Engine: <b style="color:var(--text)">{{ health.db_engine }}</b> | Python: <b style="color:var(--text)">{{ health.python }}</b></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Broadcast &amp; User Moderation</h2>
+        <textarea id="broadcast-text" rows="2" placeholder="Tulis pesan broadcast HTML ke semua user aktif..."></textarea>
+        <div class="row">
+          <button class="btn btn-primary" onclick="sendBroadcast()">Kirim Broadcast</button>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <input id="ban-user-id" type="number" placeholder="Telegram User ID" style="max-width:180px;margin:0;" />
+          <button class="btn btn-danger" onclick="banAction(true)">Ban User</button>
+          <button class="btn btn-success" onclick="banAction(false)">Unban User</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" style="margin-bottom:18px;">
+      <h2>Feature Toggles</h2>
+      <div class="feat-grid">
+        {% for feat in features %}
+          <button class="feat-btn" data-key="{{ feat.key }}" onclick="toggleFeature('{{ feat.key }}', this)">
+            <span>{{ feat.label }}</span>
+            <span class="{{ 'badge-on' if feat.enabled else 'badge-off' }}">{{ 'ON' if feat.enabled else 'OFF' }}</span>
+          </button>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Recent Error Logs</h2>
+        <button class="btn" onclick="refreshLogs()">Refresh</button>
+      </div>
+      <pre id="logs-box">{{ logs }}</pre>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 3000);
+    }
+
+    async function toggleMaintenance() {
+      const res = await fetch('/api/toggle-maintenance', { method: 'POST' });
+      const data = await res.json();
+      const btn = document.getElementById('maint-btn');
+      btn.textContent = 'Maintenance: ' + (data.maintenance_mode ? 'ON' : 'OFF');
+      btn.className = 'btn ' + (data.maintenance_mode ? 'btn-danger' : 'btn-success');
+      showToast('Maintenance mode: ' + (data.maintenance_mode ? 'ON' : 'OFF'));
+    }
+
+    async function toggleFeature(key, el) {
+      const res = await fetch('/api/toggle-feature', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key })
+      });
+      const data = await res.json();
+      const badge = el.querySelector('span:last-child');
+      badge.textContent = data.enabled ? 'ON' : 'OFF';
+      badge.className = data.enabled ? 'badge-on' : 'badge-off';
+      showToast(key + ' -> ' + (data.enabled ? 'ON' : 'OFF'));
+    }
+
+    async function sendBroadcast() {
+      const text = document.getElementById('broadcast-text').value.trim();
+      if (!text) return showToast('Pesan broadcast kosong.');
+      const res = await fetch('/api/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text })
+      });
+      const data = await res.json();
+      showToast(data.detail || ('Terkirim: ' + data.sent));
+    }
+
+    async function banAction(ban) {
+      const uid = document.getElementById('ban-user-id').value.trim();
+      if (!uid) return showToast('Masukkan User ID.');
+      const res = await fetch('/api/users/' + uid + '/ban', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ban })
+      });
+      const data = await res.json();
+      showToast(data.detail || 'Updated');
+    }
+
+    async function sendGithubTrending() {
+      const res = await fetch('/api/github-trending/send', { method: 'POST' });
+      const data = await res.json();
+      showToast('GitHub trending terkirim ke ' + (data.sent || 0) + ' subscriber.');
+    }
+
+    async function refreshLogs() {
+      const res = await fetch('/api/logs');
+      const data = await res.json();
+      document.getElementById('logs-box').textContent = data.logs || '';
+    }
+  </script>
+</body>
+</html>
